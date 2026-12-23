@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spline 3D 测试</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 50%, #0f0f0f 100%);
+            overflow: hidden;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+        
+        .test-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .info-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 20px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            z-index: 100;
+            max-width: 300px;
+        }
+        
+        .spline-test {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 70%;
+            opacity: 0.8;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 18px;
+        }
+        
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+            margin-right: 10px;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="test-container">
+        <div class="info-panel">
+            <h2>🎮 Spline 3D 测试</h2>
+            <p><strong>状态:</strong> 正在加载...</p>
+            <p><strong>场景:</strong> /spline/scene.splinecode</p>
+            <p><strong>WASM:</strong> /spline/process.wasm</p>
+            <p><strong>提示:</strong> 如果长时间无法加载，请检查控制台错误信息</p>
+        </div>
+        
+        <div class="spline-test" id="spline-container">
+            <div class="loading">
+                <div class="spinner"></div>
+                Spline 3D 场景加载中...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 检查资源是否存在
+        async function checkResources() {
+            const resources = [
+                '/spline/scene.splinecode',
+                '/spline/process.wasm'
+            ];
+            
+            for (const resource of resources) {
+                try {
+                    const response = await fetch(resource, { method: 'HEAD' });
+                    console.log(`✅ ${resource}: ${response.status}`);
+                } catch (error) {
+                    console.error(`❌ ${resource}: ${error.message}`);
+                }
+            }
+        }
+        
+        // 页面加载完成后检查资源
+        window.addEventListener('load', () => {
+            checkResources();
+            console.log('🚀 Spline 测试页面已加载');
+            console.log('📁 请确保 /spline/ 目录下的文件存在');
+            console.log('🔍 打开开发者工具查看加载状态');
+        });
+    </script>
+</body>
+</html>

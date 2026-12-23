@@ -29,6 +29,16 @@ export class ChatStateManager {
         }
         this.eventHandlers.get(event)!.push(handler);
     }
+    
+    public off(event: ChatEventType, handler: ChatEventHandler) {
+        const handlers = this.eventHandlers.get(event);
+        if (handlers) {
+            const index = handlers.indexOf(handler);
+            if (index !== -1) {
+                handlers.splice(index, 1);
+            }
+        }
+    }
 
     public emit(event: ChatEventType, data?: any) {
         this.eventHandlers.get(event)?.forEach(handler => handler(data));

@@ -97,6 +97,12 @@ const wsService = new WebSocketService({
         const sttMessage = message as UserEcho;
         if (sttMessage.text?.trim()) {
           chatContainerRef.value?.appendMessage("user", sttMessage.text);
+          // 更新VoiceCall组件中的用户消息
+          if (voiceCallRef.value) {
+            // 清空之前的消息，开始新的对话
+            voiceCallRef.value.clearMessages();
+            voiceCallRef.value.updateUserMessage(sttMessage.text);
+          }
         }
         break;
 
@@ -104,6 +110,10 @@ const wsService = new WebSocketService({
         const emotionMessage = message as AIResponse_Emotion;
         if (emotionMessage.text?.trim()) {
           chatContainerRef.value?.appendMessage("ai", emotionMessage.text);
+          // 更新VoiceCall组件中的AI消息
+          if (voiceCallRef.value) {
+            voiceCallRef.value.updateAIMessage(emotionMessage.text);
+          }
         }
         break;
 
@@ -114,6 +124,10 @@ const wsService = new WebSocketService({
           case "sentence_start":
             const textMessage = message as AIResponse_Text;
             chatContainerRef.value?.appendMessage("ai", textMessage.text!);
+            // 更新VoiceCall组件中的AI消息
+            if (voiceCallRef.value) {
+              voiceCallRef.value.updateAIMessage(textMessage.text!);
+            }
             break;
           case "sentence_end":
             break;
@@ -122,10 +136,13 @@ const wsService = new WebSocketService({
     }
   },
   onConnect() {
-    ElMessage.success("连接成功");
+    ElMessage.success("核心损坏已修复");
+    // setTimeout(() => {
+    //   sendMessage("系统自动触发：量子波动数据检查...");
+    // }, 3000);
   },
   onDisconnect() {
-    ElMessage.error("连接已断开，正在尝试重连");
+    ElMessage.error("检测到量子波动异常...");
     setTimeout(() => {
       wsService.connect(settingStore.wsProxyUrl);
     }, 3000);
@@ -138,12 +155,16 @@ import SettingPanel from './components/Setting/index.vue'
 import VoiceCall from "./components/VoiceCall.vue";
 import InputField from "./components/InputField.vue";
 import ChatContainer from './components/ChatContainer.vue';
+
 import { ElMessage, ElMessageBox } from 'element-plus';
+
+// 添加VoiceCall组件的引用
+const voiceCallRef = ref<InstanceType<typeof VoiceCall> | null>(null);
 
 const sendAbortMessage = () => {
   const abortMessage: AbortMessage = {
     type: "abort",
-    session_id: settingStore.sessionId,
+    session_id: settingStore.sessionId,  // 修正：使用正确的属性名 session_id
   };
   wsService.sendTextMessage(abortMessage)
 }
@@ -159,15 +180,23 @@ const sendMessage = (text: string) => {
     sendAbortMessage();
     audioService.clearAudioQueue();
   }
+  // 清空VoiceCall组件中的消息，开始新的对话
+  if (voiceCallRef.value) {
+    voiceCallRef.value.clearMessages();
+  }
   wsService.sendTextMessage(textMessage)
 }
 
-const isVoiceCallVisible = ref<boolean>(false);
+const isVoiceCallVisible = ref<boolean>(true);
 
 const showVoiceCallPanel = async () => {
   sendAbortMessage();
   audioService.clearAudioQueue();
   isVoiceCallVisible.value = true;
+  // 清空VoiceCall组件中的消息
+  if (voiceCallRef.value) {
+    voiceCallRef.value.clearMessages();
+  }
   await audioService.prepareMediaResources();
   if (chatStateManager.currentState.value != ChatState.IDLE) {
     chatStateManager.setState(ChatState.IDLE);
@@ -197,19 +226,37 @@ const ensureBackendUrl = async () => {
 onMounted(async () => {
   const loaded = settingStore.loadFromLocal();
   if (loaded) {
-    ElMessage.success("本地配置加载成功");
+    ElMessage.success("神经中枢网络初始化装载...");
     wsService.connect(settingStore.wsProxyUrl);
+    // 自动显示VoiceCall面板
+    await showVoiceCallPanel();
     return;
   }
 
-  await ensureBackendUrl();
+  // 如果本地配置不存在，初始化默认配置
+  settingStore.initDefaultConfig();
+  
+  // 尝试使用默认配置连接后端
   const fetchOk = await settingStore.fetchConfig();
   if (fetchOk) {
     settingStore.saveToLocal();
     ElMessage.warning("未发现本地配置，默认配置已加载并缓存至本地");
     wsService.connect(settingStore.wsProxyUrl);
+    // 自动显示VoiceCall面板
+    await showVoiceCallPanel();
   } else {
-    ElMessage.error("连接失败，请检查服务器是否启动");
+    // 如果默认配置连接失败，再提示用户输入后端地址
+    await ensureBackendUrl();
+    const retryFetchOk = await settingStore.fetchConfig();
+    if (retryFetchOk) {
+      settingStore.saveToLocal();
+      ElMessage.success("后端服务器地址已保存并连接成功");
+      wsService.connect(settingStore.wsProxyUrl);
+      // 自动显示VoiceCall面板
+      await showVoiceCallPanel();
+    } else {
+      ElMessage.error("连接失败，请检查服务器是否启动");
+    }
   }
 });
 
@@ -218,11 +265,13 @@ onUnmounted(() => {
   chatStateManager.destroy();
   audioService.clearMediaResources();
 });
+
 </script>
 
 <template>
   <div class="app-container">
     <Header :connection-status="wsService.connectionStatus.value" />
+
     <ChatContainer class="chat-container" ref="chatContainerRef" />
     <InputField 
       @send-message="(text: string) => sendMessage(text)" 
@@ -230,6 +279,7 @@ onUnmounted(() => {
     />
     <SettingPanel />
     <VoiceCall 
+      ref="voiceCallRef"
       :voice-animation-manager="voiceAnimationManager" 
       :chat-state-manager="chatStateManager"
       :is-visible="isVoiceCallVisible" 

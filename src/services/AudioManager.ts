@@ -70,24 +70,52 @@ export class AudioService {
       return;
     }
 
+    // 如果有正在播放的音频，先停止
+    if (this._sourceNode) {
+      this.stopPlaying();
+    }
+
     const audioBuffer: AudioBuffer = this._audioQueue.shift() as AudioBuffer;
 
-    // 创建播放节点
-    this._sourceNode = this._audioContext.createBufferSource();
-    this._sourceNode.buffer = audioBuffer;
-    this._sourceNode.connect(this._audioContext.destination);
-    this._sourceNode.onended = () => {
-      this._sourceNode!.disconnect();
+    try {
+      // 创建播放节点
+      this._sourceNode = this._audioContext.createBufferSource();
+      this._sourceNode.buffer = audioBuffer;
+      this._sourceNode.connect(this._audioContext.destination);
+      
+      // 保存当前节点的引用，避免闭包中的引用问题
+      const currentNode = this._sourceNode;
+      this._sourceNode.onended = () => {
+        if (currentNode && currentNode === this._sourceNode) {
+          try {
+            currentNode.disconnect();
+          } catch (error) {
+            console.warn("[AudioManager][onended] Error disconnecting:", error);
+          }
+          this._sourceNode = null;
+        }
+        this.playAudio();
+      };
+      
+      this._sourceNode.start();
+    } catch (error) {
+      console.error("[AudioManager][playAudio] Error playing audio:", error);
+      this._sourceNode = null;
+      // 继续播放下一个音频
       this.playAudio();
-    };
-    this._sourceNode.start();
+    }
   };
 
   public stopPlaying = () => {
     if (this._sourceNode) {
-      this._sourceNode.stop();
-      this._sourceNode.disconnect();
-      this._sourceNode = null;
+      try {
+        this._sourceNode.stop();
+        this._sourceNode.disconnect();
+      } catch (error) {
+        console.warn("[AudioManager][stopPlaying] Error stopping audio:", error);
+      } finally {
+        this._sourceNode = null;
+      }
     }
   };
 
@@ -150,7 +178,7 @@ export class AudioService {
         return;
       }
       const audioLevel = this.detectAudioLevel(e.data);
-      console.log("[AudioManager][processorNode.port.onmessage] Audio Level:", audioLevel.toFixed(2));
+      // console.log("[AudioManager][processorNode.port.onmessage] Audio Level:", audioLevel.toFixed(2));
       this._onProcess?.(audioLevel, e.data);
     };
   }

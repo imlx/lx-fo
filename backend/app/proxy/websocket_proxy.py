@@ -1,5 +1,6 @@
 import asyncio
 import signal
+import ssl
 import websockets
 import json
 import numpy as np
@@ -39,6 +40,11 @@ class WebSocketProxy:
         self.total_samples: int = 0  # 跟踪总采样数
         self.audio_lock = asyncio.Lock()  # 保证音频按顺序发送
         self.shutdown_event = asyncio.Event()  # 用于优雅退出
+        
+        # 添加SSL上下文，解决证书验证问题
+        self.ssl_context = ssl.create_default_context()
+        self.ssl_context.check_hostname = False  # 不检查主机名
+        self.ssl_context.verify_mode = ssl.CERT_NONE  # 不验证证书
 
         self.headers = {
             "Device-Id": self.device_id,
@@ -157,13 +163,15 @@ class WebSocketProxy:
             logger.info(
                 f"正在创建新的客户端 websocket 连接: {websocket.remote_address}"
             )
-            # 使用正确的参数名称 additional_headers (websockets 11.0+)
+            # 使用自定义SSL上下文
             async with websockets.connect(
-                self.websocket_url, additional_headers=self.headers
+                self.websocket_url, 
+                additional_headers=self.headers,
+                ssl=self.ssl_context
             ) as server_ws:
                 logger.info(f"已连接至 websocket 服务器，请求头: {self.headers}")
                 await self._handle_proxy_communication(websocket, server_ws)
-
+        
         except Exception as e:
             logger.error(f"代理失败: {e}")
         finally:

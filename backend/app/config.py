@@ -18,7 +18,7 @@ class ConfigManager:
     def __init__(self):
         self._default_config = {
             "WS_URL": "wss://api.tenclass.net/xiaozhi/v1/",
-            "WS_PROXY_URL": "ws://0.0.0.0:5000",
+            "WS_PROXY_URL": "ws://0.0.0.0:5002",
             "OTA_VERSION_URL": "https://api.tenclass.net/xiaozhi/ota/",
             "TOKEN_ENABLE": True,
             "TOKEN": "test_token",

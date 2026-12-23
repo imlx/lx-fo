@@ -34,32 +34,35 @@ export const useSettingStore = defineStore('setting', () => {
 	}
 
 	const fetchConfig = async (): Promise<boolean> => {
-		try {
-			const response = await fetch(backendUrl.value + "/config")
-			const jsonData = await response.json()
-			console.log("[useSettingStore][fetchConfig] response: ", jsonData)
-			if (!response.ok) {
-				throw new Error("Failed to fetch config")
-			}
-			const { data } = jsonData as { data: ConfigData }
-			Object.entries(configRefMap).forEach(([key, ref]) => {
-				const value = data[key]
-				if (value !== undefined && value !== null) {
-					// 本地服务器和本地代理 IP 默认为 localhost
-					if (key === 'ws_proxy_url' && typeof value === 'string') {
-						const backendIp = backendUrl.value.split('://')[1].split(':')[0]
-						ref.value = `ws://${backendIp}` + value.substring(value.lastIndexOf(':'))
-					} else {
-						ref.value = value
-					}
-				}
-			})
-			return true;
-		} catch (error) {
-			console.error("[useSettingStore][fetchConfig]", error)
-			return false;
-		}
-	}
+        try {
+            const response = await fetch(backendUrl.value + "/config")
+            const jsonData = await response.json()
+            console.log("[useSettingStore][fetchConfig] response: ", jsonData)
+            if (!response.ok) {
+                throw new Error("Failed to fetch config")
+            }
+            const { data } = jsonData as { data: ConfigData }
+            Object.entries(configRefMap).forEach(([key, ref]) => {
+                const value = data[key]
+                if (value !== undefined && value !== null) {
+                    // 本地服务器和本地代理 IP 默认为当前主机
+                    if (key === 'ws_proxy_url' && typeof value === 'string') {
+                        // 修改为使用域名而不是IP和端口
+                        ref.value = window.location.protocol === 'https:' ? 'wss://webui-ws.imlx.cn:443' : 'ws://webui-ws.imlx.cn:443';
+                    } else if (key === 'backend_url' && typeof value === 'string') {
+                        // 修改为使用域名而不是IP和端口
+                        ref.value = window.location.protocol === 'https:' ? 'https://webui-backend.imlx.cn:443' : 'http://webui-backend.imlx.cn:443';
+                    } else {
+                        ref.value = value
+                    }
+                }
+            })
+            return true;
+        } catch (error) {
+            console.error("[useSettingStore][fetchConfig]", error)
+            return false;
+        }
+    }
 
 	const saveToLocal = (): boolean => {
 		const configJson = {
@@ -100,6 +103,37 @@ export const useSettingStore = defineStore('setting', () => {
 		return false
 	}
 
+	// 初始化默认配置
+    const initDefaultConfig = (): void => {
+        // 如果localStorage中没有配置，则设置默认配置
+        if (!localStorage.getItem('settings')) {
+            // 获取当前页面的主机名和协议
+            const currentHost = window.location.hostname;
+            const currentProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            
+            const defaultConfig = {
+                ws_url: "wss://api.tenclass.net/xiaozhi/v1/",
+                ws_proxy_url: `${currentProtocol}//webui-ws.imlx.cn:443`, // 修改为您的域名
+                ota_version_url: "https://api.tenclass.net/xiaozhi/ota/",
+                backend_url: `${window.location.protocol}//webui-backend.imlx.cn:443`, // 修改为您的域名
+                token_enable: true,
+                token: "test_token",
+                device_id: "b6:63:7d:91:0b:b4"
+            }
+            // 直接设置各个ref的值，确保backendUrl被正确设置
+            wsUrl.value = defaultConfig.ws_url;
+            wsProxyUrl.value = defaultConfig.ws_proxy_url;
+            otaVersionUrl.value = defaultConfig.ota_version_url;
+            backendUrl.value = defaultConfig.backend_url;
+            tokenEnable.value = defaultConfig.token_enable;
+            token.value = defaultConfig.token;
+            deviceId.value = defaultConfig.device_id;
+            // 不自动保存到localStorage，让用户确认后再保存
+            console.log("[useSettingStore][initDefaultConfig] 默认配置已初始化，wsProxyUrl:", wsProxyUrl.value);
+            console.log("[useSettingStore][initDefaultConfig] 默认配置已初始化，backendUrl:", backendUrl.value);
+        }
+    }
+
 	const destoryLocal = () => {
 		localStorage.removeItem('settings')
 		console.log("[useSettingStore][destoryLocal] 本地缓存配置文件已删除")
@@ -119,6 +153,7 @@ export const useSettingStore = defineStore('setting', () => {
 		fetchConfig,
 		saveToLocal,
 		loadFromLocal,
+		initDefaultConfig,
 		destoryLocal,
 	}
 })

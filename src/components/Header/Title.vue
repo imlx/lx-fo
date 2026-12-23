@@ -5,7 +5,7 @@ import SettingButton from '../Setting/SettingButton.vue'
 
 <template>
     <div class="title-container">
-        <span class="title">小智</span>
+        <span class="title">550W 机器人大脑 Moss</span>
         <SettingButton />
     </div>
 </template>
