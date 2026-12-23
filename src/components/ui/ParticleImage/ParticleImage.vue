@@ -30,7 +30,7 @@ import {
   inspiraImageParticles,
   type InspiraImageParticle as ImageParticle,
 } from "./inspiraImageParticles";
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onUnmounted } from "vue";
 
 type ParticleImageProps = {
   imageSrc: string;
@@ -60,22 +60,23 @@ const imageParticleRef = ref<HTMLImageElement>();
 
 const onImageLoad = () => {
   const { InspiraImageParticle } = inspiraImageParticles();
+  // 注意: 此处不得调用 particles.start()。
+  // 库内部会新建 img 重新加载, 加载完成(_onImageLoaded)后自行 start;
+  // 提前 start 时内部图片未就绪、_draw 未初始化, 会把 state 置为 running
+  // 导致正式 start 被守卫跳过 _animate, 粒子动画永远无法启动
   particles = new InspiraImageParticle(imageParticleRef.value);
-  
-  // 确保图片元素完全不可见
-  if (imageParticleRef.value) {
-    imageParticleRef.value.style.visibility = 'hidden';
-    imageParticleRef.value.style.position = 'absolute';
-    imageParticleRef.value.style.width = '0';
-    imageParticleRef.value.style.height = '0';
-    imageParticleRef.value.style.overflow = 'hidden';
-  }
-  
-  // 启动粒子效果
-  particles.start();
 };
 
-onMounted(() => {
-  // 不在这里初始化，等待图像加载完成
+onUnmounted(() => {
+  if (particles) {
+    // 先切断库内部图片的 load 回调, 防止「组件已卸载但内部图片随后加载完成」
+    // 时 _onImageLoaded 重新 start, 导致 rAF 循环与全局监听器泄漏
+    if (particles.image) {
+      particles.image.onload = null;
+    }
+    // 停止 rAF 循环并移除库注册在 document 上的全局监听器
+    particles.stop();
+  }
 });
+
 </script>

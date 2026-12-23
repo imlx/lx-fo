@@ -121,6 +121,10 @@ export interface InspiraImageParticleProps {
 export declare class InspiraImageParticle implements InspiraImageParticleProps, EventHandlers {
   constructor(options?: InspiraImageParticleOptions);
 
+  // Public Properties (与 inspiraImageParticles.js 运行时一致)
+  image?: HTMLImageElement;
+  state: string;
+
   // Public Methods
   on(event: string, fn: (params?: unknow) => void): void;
   emit(event: string, params?: unknow): void;
