@@ -152,6 +152,7 @@ const wsService = new WebSocketService({
 
 import Header from './components/Header/index.vue'
 import SettingPanel from './components/Setting/index.vue'
+import AccessNoticeBanner from './components/AccessNoticeBanner.vue'
 import VoiceCall from "./components/VoiceCall.vue";
 import InputField from "./components/InputField.vue";
 import ChatContainer from './components/ChatContainer.vue';
@@ -270,6 +271,7 @@ onUnmounted(() => {
 
 <template>
   <div class="app-container">
+    <AccessNoticeBanner />
     <Header :connection-status="wsService.connectionStatus.value" />
 
     <ChatContainer class="chat-container" ref="chatContainerRef" />
