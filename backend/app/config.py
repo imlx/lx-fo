@@ -21,7 +21,9 @@ class ConfigManager:
             "WS_PROXY_URL": "ws://0.0.0.0:5002",
             "OTA_VERSION_URL": "https://api.tenclass.net/xiaozhi/ota/",
             "TOKEN_ENABLE": True,
-            "TOKEN": "test_token",
+            # 密钥不入库：优先从环境变量读取，缺省为空（首次部署后在服务端
+            # config.json 或环境变量中配置；仓库内不提供可用令牌）
+            "TOKEN": os.getenv("XIAOZHI_TOKEN", ""),
             "BACKEND_URL": "http://0.0.0.0:8081",
         }
         self._config = {}

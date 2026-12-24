@@ -13,9 +13,24 @@ type ConfigData = {
 }
 
 export const useSettingStore = defineStore('setting', () => {
+	// 生成浏览器本地设备 ID（MAC 样式），同一浏览器保持稳定
+	const generateDeviceId = (): string => {
+		const bytes = new Uint8Array(6);
+		crypto.getRandomValues(bytes);
+		return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(":");
+	};
+	const getLocalDeviceId = (): string => {
+		let id = localStorage.getItem("device_id");
+		if (!id) {
+			id = generateDeviceId();
+			localStorage.setItem("device_id", id);
+		}
+		return id;
+	};
+
 	// state
 	const sessionId = ref<string>("")
-	const deviceId = ref<string>("")
+	const deviceId = ref<string>(getLocalDeviceId())
 	const wsUrl = ref<string>("")
 	const wsProxyUrl = ref<string>("")
 	const otaVersionUrl = ref<string>("")
@@ -45,6 +60,11 @@ export const useSettingStore = defineStore('setting', () => {
             Object.entries(configRefMap).forEach(([key, ref]) => {
                 const value = data[key]
                 if (value !== undefined && value !== null) {
+                    // 设备身份以浏览器本地为准：服务端的 device_id 是服务端自身 MAC，
+                    // 若下发给所有访客，会导致所有浏览器共用同一设备身份
+                    if (key === 'device_id') {
+                        return;
+                    }
                     // 本地服务器和本地代理 IP 默认为当前主机
                     if (key === 'ws_proxy_url' && typeof value === 'string') {
                         // 修改为使用域名而不是IP和端口
@@ -74,7 +94,10 @@ export const useSettingStore = defineStore('setting', () => {
 			token: token.value,
 			device_id: deviceId.value
 		}
-		const dataOK = Object.values(configJson).every(value => value !== "")
+		const dataOK = Object.entries(configJson).every(
+			// token 允许为空：token_enable 关闭时无令牌是合法配置（B8：仓库/缺省不提供可用令牌）
+			([key, value]) => value !== "" || (key === "token" && !tokenEnable.value)
+		)
 		if (dataOK) {
 			localStorage.setItem('settings', JSON.stringify(configJson))
 			console.log("[useSettingStore][saveToLocal] 配置文件更新成功", configJson)
@@ -86,6 +109,11 @@ export const useSettingStore = defineStore('setting', () => {
 
 	const updateConfig = (settings: any) => {
 		Object.entries(configRefMap).forEach(([key, ref]) => {
+			// 设备身份以浏览器本地为准：旧版本 localStorage 里存的是服务端共享 MAC，
+			// 不能让它覆盖 store 初始化时生成的本地随机 ID
+			if (key === 'device_id') {
+				return;
+			}
 			if (settings[key] !== undefined && settings[key] !== null) {
 				ref.value = settings[key]
 			}
@@ -117,8 +145,8 @@ export const useSettingStore = defineStore('setting', () => {
                 ota_version_url: "https://api.tenclass.net/xiaozhi/ota/",
                 backend_url: `${window.location.protocol}//webui-backend.imlx.cn:443`, // 修改为您的域名
                 token_enable: true,
-                token: "test_token",
-                device_id: "b6:63:7d:91:0b:b4"
+                token: "",
+                device_id: getLocalDeviceId()
             }
             // 直接设置各个ref的值，确保backendUrl被正确设置
             wsUrl.value = defaultConfig.ws_url;

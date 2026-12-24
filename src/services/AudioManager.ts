@@ -86,17 +86,20 @@ export class AudioService {
       // 保存当前节点的引用，避免闭包中的引用问题
       const currentNode = this._sourceNode;
       this._sourceNode.onended = () => {
-        if (currentNode && currentNode === this._sourceNode) {
-          try {
-            currentNode.disconnect();
-          } catch (error) {
-            console.warn("[AudioManager][onended] Error disconnecting:", error);
-          }
-          this._sourceNode = null;
+        // 仅当该节点仍是当前播放节点时才继续队列；
+        // 若已被 stopPlaying() 停止（onended 已被摘除），这里不会执行
+        if (currentNode !== this._sourceNode) {
+          return;
+        }
+        this._sourceNode = null;
+        try {
+          currentNode.disconnect();
+        } catch (error) {
+          console.warn("[AudioManager][onended] Error disconnecting:", error);
         }
         this.playAudio();
       };
-      
+
       this._sourceNode.start();
     } catch (error) {
       console.error("[AudioManager][playAudio] Error playing audio:", error);
@@ -107,14 +110,18 @@ export class AudioService {
   };
 
   public stopPlaying = () => {
-    if (this._sourceNode) {
+    const node = this._sourceNode;
+    if (node) {
+      // 先摘除 onended 再 stop：stop() 会异步触发 onended，
+      // 若不禁掉，回调里的 playAudio() 会在「用户打断/停止」后继续播放下一段，
+      // 并经 onQueueEmpty 把状态机从 USER_SPEAKING 错误拉回 IDLE
+      this._sourceNode = null;
+      node.onended = null;
       try {
-        this._sourceNode.stop();
-        this._sourceNode.disconnect();
+        node.stop();
+        node.disconnect();
       } catch (error) {
         console.warn("[AudioManager][stopPlaying] Error stopping audio:", error);
-      } finally {
-        this._sourceNode = null;
       }
     }
   };

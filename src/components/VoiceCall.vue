@@ -16,7 +16,7 @@ const props = defineProps<{
 }>();
 
 // 存储AI和用户消息列表
-const aiMessages = ref<{text: string, displayedChars: {char: string, clarity: number}[], isTyping: boolean, isFadingOut?: boolean}[]>([]);
+const aiMessages = ref<{id: number, text: string, displayedChars: {char: string, clarity: number}[], isTyping: boolean, isFadingOut?: boolean}[]>([]);
 const userMessages = ref<string[]>([]);
 
 // 对话区域可见性控制
@@ -31,39 +31,42 @@ const isAiSpeaking = ref(false);
 // 打字机效果相关变量
 const typingSpeed = 50; // 打字速度（毫秒/字符）
 const claritySpeed = 10; // 清晰度变化速度（毫秒/帧）
-let typingTimer: number | null = null;
+// 每条消息独立的打字定时器（id -> timeout），避免共享定时器竞争导致先到的消息被截断
+const typingTimers = new Map<number, number>();
+let messageIdCounter = 0;
 let clarityTimer: number | null = null;
+
+// 清理全部打字定时器（组件卸载/清空消息时调用）
+const clearAllTypingTimers = () => {
+  typingTimers.forEach((timer) => clearTimeout(timer));
+  typingTimers.clear();
+};
 
 // 更新AI消息的方法 - 累积AI的回复内容，并添加模糊到清晰的打字机效果
 const updateAIMessage = (message: string) => {
   if (message.trim()) {
-    // 清除之前的打字机效果
-    if (typingTimer) {
-      clearTimeout(typingTimer);
-      typingTimer = null;
-    }
-    if (clarityTimer) {
-      clearInterval(clarityTimer);
-      clarityTimer = null;
-    }
-    
+    // 注意: 此处不得清除其他消息正在运行的打字定时器。
+    // 协议按句下发（sentence_start），新句到达时旧句可能仍在打字；
+    // 共享定时器会让旧句永远停在半截（isTyping 无法归位）
+
     // 添加新消息，开始时为空
     aiMessages.value.push({
+      id: messageIdCounter++,
       text: message,
       displayedChars: [],
       isTyping: true,
       isFadingOut: false
     });
-    
+
     // 检查消息数量，如果超过3条，开始淡出最早的消息
     if (aiMessages.value.length > 3) {
       fadeOutMessage(0);
     }
-    
+
     // 开始打字机效果
     const messageIndex = aiMessages.value.length - 1;
     startTypewriterEffect(messageIndex);
-    
+
     // 开始清晰度更新
     startClarityEffect();
   }
@@ -72,50 +75,68 @@ const updateAIMessage = (message: string) => {
 // 淡出消息的方法
 const fadeOutMessage = (index: number) => {
   if (index < 0 || index >= aiMessages.value.length) return;
-  
+
+  const targetMessage = aiMessages.value[index];
   // 标记消息为淡出状态
-  aiMessages.value[index].isFadingOut = true;
-  
+  targetMessage.isFadingOut = true;
+
   // 设置定时器，在淡出动画完成后移除消息
+  // 按 id 定位移除，避免期间列表变化造成下标漂移删错消息
   setTimeout(() => {
-    aiMessages.value.splice(index, 1);
+    const currentIndex = aiMessages.value.findIndex((m) => m.id === targetMessage.id);
+    if (currentIndex >= 0) {
+      aiMessages.value.splice(currentIndex, 1);
+    }
   }, 500); // 与淡出动画时间一致
 };
 
 // 打字机效果实现
 const startTypewriterEffect = (messageIndex: number) => {
   if (messageIndex < 0 || messageIndex >= aiMessages.value.length) return;
-  
+
   const message = aiMessages.value[messageIndex];
+  const messageId = message.id;
   let charIndex = 0;
-  
+
   // 获取文本中的所有字符（包括表情符号等复合字符）
   const chars = Array.from(message.text);
-  
+
   const typeNextChar = () => {
+    // 消息可能已被淡出移除，打点前先确认它还在列表中
+    const currentIndex = aiMessages.value.findIndex((m) => m.id === messageId);
+    if (currentIndex < 0) {
+      typingTimers.delete(messageId);
+      return;
+    }
+    const currentMessage = aiMessages.value[currentIndex];
+
     if (charIndex < chars.length) {
       // 添加新字符，初始清晰度为0（完全模糊）
-      message.displayedChars.push({
+      currentMessage.displayedChars.push({
         char: chars[charIndex],
         clarity: 0
       });
       charIndex++;
-      
+
       // 继续下一个字符
-      typingTimer = setTimeout(typeNextChar, typingSpeed);
+      typingTimers.set(messageId, setTimeout(typeNextChar, typingSpeed));
     } else {
       // 打字完成
-      message.isTyping = false;
-      typingTimer = null;
+      currentMessage.isTyping = false;
+      typingTimers.delete(messageId);
     }
   };
-  
+
   // 开始打字
   typeNextChar();
 };
 
 // 清晰度效果实现
 const startClarityEffect = () => {
+  // 幂等：全局只需一个清晰度 interval，重复调用直接复用；
+  // 否则重叠的 interval 会互相 clearInterval 后自身永久泄漏（不再被引用、无法清理）
+  if (clarityTimer) return;
+
   clarityTimer = setInterval(() => {
     let allClear = true;
     
@@ -146,12 +167,9 @@ const updateUserMessage = (message: string) => {
 
 // 清空消息的方法
 const clearMessages = () => {
-  // 清除打字机效果定时器
-  if (typingTimer) {
-    clearTimeout(typingTimer);
-    typingTimer = null;
-  }
-  
+  // 清除所有消息的打字机定时器
+  clearAllTypingTimers();
+
   // 清除清晰度效果定时器
   if (clarityTimer) {
     clearInterval(clarityTimer);
@@ -323,12 +341,9 @@ onMounted(() => {
 
 // 组件卸载时清理定时器和监听器
 onUnmounted(() => {
-  // 清除打字机效果定时器
-  if (typingTimer) {
-    clearTimeout(typingTimer);
-    typingTimer = null;
-  }
-  
+  // 清除所有消息的打字机定时器
+  clearAllTypingTimers();
+
   // 清除清晰度效果定时器
   if (clarityTimer) {
     clearInterval(clarityTimer);
